@@ -23,6 +23,7 @@ Jedes Licht hat einen **Modus**:
 - **WLED:** Lampen mit dem Effekt „Solid“ bekommen ihn beim Nachtlicht gesetzt, damit kein Effekt weiterläuft.
 - **Nacht-Schalter** (optional, `input_boolean`/`binary_sensor`/`schedule`): Bestimmt statt des Sonnenuntergangs, wann Nacht ist. Abends vor der Nacht gilt dann Automatik.
 - **Nachtruhe** (optional): Solange der Schalter an ist, schaltet Bewegung nichts ein. Kann derselbe Schalter wie der Nacht-Schalter sein.
+- **Neustart:** Der gespeicherte Modus wird mit dem Licht abgeglichen. Ist das Licht (z. B. eine Gruppe) beim Start noch nicht verfügbar, wartet der Abgleich auf seinen ersten echten Zustand, damit ein laufendes Nachtlicht danach trotzdem ausgeht.
 - **Eigene Schaltungen** zählen nicht als „von außen“: Der Modus wird vor der Lichtaktion gesetzt, eigene Aufrufe tragen einen eigenen Kontext.
 
 ## Entitäten je Licht

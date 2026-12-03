@@ -125,6 +125,7 @@ class RoomLightController:
         self._memory_timer: CALLBACK_TYPE | None = None
         self._member_unsub: CALLBACK_TYPE | None = None
         self._tracked_members: list[str] = []
+        self._start_pending = False  # light not known yet after a restart
 
     # ------------------------------------------------------------------ lifecycle
 
@@ -149,11 +150,21 @@ class RoomLightController:
         if self.button_ieee:
             self._unsubs.append(self.hass.bus.async_listen("zha_event", self._on_zha_event))
 
+        state = self.hass.states.get(self.light)
+        if state is not None and state.state in ("on", "off"):
+            await self._sync_after_start()
+        else:
+            # After a restart a group is unavailable until its members are back.
+            # Deciding now would read "off" and lose a running night light.
+            self._start_pending = True
+        if self.blocked and not self._occupied():
+            self._schedule_unblock()
+
+    async def _sync_after_start(self) -> None:
+        self._start_pending = False
         await self._apply(on_start(self.mode, self._light_on()))
         if self.mode in (Mode.NIGHT, Mode.AUTO) and not self._occupied():
             self._schedule_vacancy()
-        if self.blocked and not self._occupied():
-            self._schedule_unblock()
 
     async def async_stop(self) -> None:
         for unsub in [*self._unsubs, *self._vacancy_timers]:
@@ -226,6 +237,9 @@ class RoomLightController:
             return
         if not self._configured_lights and self.lights != self._tracked_members:
             self._track_members()  # the group got new members
+        if self._start_pending:
+            await self._sync_after_start()  # first real state since the restart
+            return
         if old is not None and old.state == new.state:
             # Attribute change only: may be a new normal state. Whether someone
             # dimmed the automatic light is judged per lamp (_on_member_light).
