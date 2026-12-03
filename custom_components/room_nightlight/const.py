@@ -25,6 +25,7 @@ CONF_AUTO_KELVIN: Final = "auto_kelvin"
 CONF_NIGHT_OFF_DELAY: Final = "night_off_delay"
 CONF_AUTO_OFF_DELAY: Final = "auto_off_delay"
 CONF_TRANSITION: Final = "transition"
+CONF_BLOCK_DELAY: Final = "block_delay"
 
 DEFAULTS: Final = {
     CONF_LUX_THRESHOLD: 25.0,
@@ -36,6 +37,7 @@ DEFAULTS: Final = {
     CONF_NIGHT_OFF_DELAY: 1.0,
     CONF_AUTO_OFF_DELAY: 2.0,
     CONF_TRANSITION: 1.0,
+    CONF_BLOCK_DELAY: 2.0,
 }
 
 STORAGE_VERSION: Final = 1

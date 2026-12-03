@@ -19,6 +19,7 @@ async def async_get_config_entry_diagnostics(
         "mode": c.mode.value,
         "last_reason": c.last_reason,
         "motion_enabled": c.motion_enabled,
+        "blocked": c.blocked,
         "lights": c.lights,
         "normal": c.normal,
     }

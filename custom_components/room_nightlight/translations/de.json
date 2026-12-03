@@ -23,7 +23,8 @@
           "button_ieee": "Taste: ZHA-Geräte-IEEE (optional)",
           "button_command": "Tasten-Befehl",
           "transition": "Übergang",
-          "button_brightness": "Tasten-Helligkeit (optional)"
+          "button_brightness": "Tasten-Helligkeit (optional)",
+          "block_delay": "Nach Ausschalten gesperrt, bis Raum leer seit"
         },
         "data_description": {
           "light": "Das Licht (oder die Gruppe), das beobachtet und ausgeschaltet wird.",
@@ -36,7 +37,8 @@
           "button_ieee": "z. B. 00:17:88:01:0e:d5:1f:ec – die Taste schaltet Nachtlicht / Normal / Aus.",
           "button_command": "ZHA-Befehl der Taste, z. B. off_press.",
           "button_brightness": "Feste Helligkeit, wenn die Taste das Licht einschaltet. Leer = letzten Normalzustand wiederherstellen.",
-          "night_color": "Statt der Farbtemperatur, z. B. ein sanftes Rot. Leer = Farbtemperatur."
+          "night_color": "Statt der Farbtemperatur, z. B. ein sanftes Rot. Leer = Farbtemperatur.",
+          "block_delay": "Wird das Licht per Taste ausgeschaltet (oder von außen, während jemand im Raum ist), schaltet Bewegung es erst wieder ein, wenn der Raum so lange leer war. 0 = keine Sperre."
         }
       }
     },
@@ -70,7 +72,8 @@
           "button_ieee": "Taste: ZHA-Geräte-IEEE (optional)",
           "button_command": "Tasten-Befehl",
           "transition": "Übergang",
-          "button_brightness": "Tasten-Helligkeit (optional)"
+          "button_brightness": "Tasten-Helligkeit (optional)",
+          "block_delay": "Nach Ausschalten gesperrt, bis Raum leer seit"
         },
         "data_description": {
           "light": "Das Licht (oder die Gruppe), das beobachtet und ausgeschaltet wird.",
@@ -83,7 +86,8 @@
           "button_ieee": "z. B. 00:17:88:01:0e:d5:1f:ec – die Taste schaltet Nachtlicht / Normal / Aus.",
           "button_command": "ZHA-Befehl der Taste, z. B. off_press.",
           "button_brightness": "Feste Helligkeit, wenn die Taste das Licht einschaltet. Leer = letzten Normalzustand wiederherstellen.",
-          "night_color": "Statt der Farbtemperatur, z. B. ein sanftes Rot. Leer = Farbtemperatur."
+          "night_color": "Statt der Farbtemperatur, z. B. ein sanftes Rot. Leer = Farbtemperatur.",
+          "block_delay": "Wird das Licht per Taste ausgeschaltet (oder von außen, während jemand im Raum ist), schaltet Bewegung es erst wieder ein, wenn der Raum so lange leer war. 0 = keine Sperre."
         }
       }
     },
@@ -116,6 +120,9 @@
               "restart": "Neustart",
               "adjusted_outside": "Von außen gedimmt"
             }
+          },
+          "blocked": {
+            "name": "Gesperrt bis Raum leer"
           }
         }
       }

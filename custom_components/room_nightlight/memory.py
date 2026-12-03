@@ -105,6 +105,44 @@ def level_calls(
     return calls
 
 
+def at_level(
+    attributes: dict[str, Any],
+    brightness: int,
+    kelvin: int | None,
+    brightness_tolerance: float,
+    kelvin_tolerance: float,
+) -> bool:
+    """Whether a lamp shows the level we set, as far as it can.
+
+    A lamp that cannot go as warm (or as cold) as asked reports its limit,
+    e.g. 2237 K for 2000 K: that counts as reached. Colour temperature is only
+    compared while the lamp is in colour temperature mode, and not at all for
+    a colour (``kelvin`` None).
+    """
+    value = attributes.get("brightness")
+    if value is not None:
+        try:
+            if abs(float(value) - brightness) >= brightness_tolerance:
+                return False
+        except (TypeError, ValueError):
+            pass
+    if kelvin is None or attributes.get("color_mode") != "color_temp":
+        return True
+    value = attributes.get("color_temp_kelvin")
+    if value is None:
+        return True
+    expected = float(kelvin)
+    low, high = attributes.get("min_color_temp_kelvin"), attributes.get("max_color_temp_kelvin")
+    try:
+        if low is not None:
+            expected = max(expected, float(low))
+        if high is not None:
+            expected = min(expected, float(high))
+        return abs(float(value) - expected) < kelvin_tolerance
+    except (TypeError, ValueError):
+        return True
+
+
 def percent_to_brightness(percent: float) -> int:
     """0.8 % → 2, 10 % → 26; never 0 (that would be off)."""
     return max(1, min(255, round(percent * 255 / 100)))

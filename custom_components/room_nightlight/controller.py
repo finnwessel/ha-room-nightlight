@@ -29,6 +29,7 @@ from .const import (
     CONF_AUTO_BRIGHTNESS,
     CONF_AUTO_KELVIN,
     CONF_AUTO_OFF_DELAY,
+    CONF_BLOCK_DELAY,
     CONF_BUTTON_BRIGHTNESS,
     CONF_BUTTON_COMMAND,
     CONF_BUTTON_IEEE,
@@ -66,7 +67,7 @@ from .engine import (
     on_start,
     on_vacant,
 )
-from .memory import capture, level_calls, merge, percent_to_brightness, restore_calls
+from .memory import at_level, capture, level_calls, merge, percent_to_brightness, restore_calls
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -103,11 +104,13 @@ class RoomLightController:
         self.night_off_delay = float(opt[CONF_NIGHT_OFF_DELAY]) * 60
         self.auto_off_delay = float(opt[CONF_AUTO_OFF_DELAY]) * 60
         self.transition = float(opt[CONF_TRANSITION])
+        self.block_delay = float(opt[CONF_BLOCK_DELAY]) * 60
 
         self.mode = Mode.OFF
         self.mode_since = dt_util.utcnow().timestamp()
         self.last_reason = ""
         self.motion_enabled = True
+        self.blocked = False
         self.normal: dict[str, Any] = {}
 
         self._store: Store[dict[str, Any]] = Store(
@@ -118,7 +121,10 @@ class RoomLightController:
         self._listeners: list[Callable[[], None]] = []
         self._unsubs: list[CALLBACK_TYPE] = []
         self._vacancy_timers: list[CALLBACK_TYPE] = []
+        self._unblock_timer: CALLBACK_TYPE | None = None
         self._memory_timer: CALLBACK_TYPE | None = None
+        self._member_unsub: CALLBACK_TYPE | None = None
+        self._tracked_members: list[str] = []
 
     # ------------------------------------------------------------------ lifecycle
 
@@ -127,6 +133,7 @@ class RoomLightController:
             try:
                 self.mode = Mode(data.get("mode", Mode.OFF))
                 self.motion_enabled = bool(data.get("motion_enabled", True))
+                self.blocked = bool(data.get("blocked", False))
                 self.normal = dict(data.get("normal") or {})
                 self.last_reason = data.get("last_reason", "")
             except ValueError:
@@ -138,21 +145,25 @@ class RoomLightController:
         self._unsubs.append(
             async_track_state_change_event(self.hass, [self.light], self._on_main_light)
         )
-        self._unsubs.append(
-            async_track_state_change_event(self.hass, self.lights, self._on_member_light)
-        )
+        self._track_members()
         if self.button_ieee:
             self._unsubs.append(self.hass.bus.async_listen("zha_event", self._on_zha_event))
 
         await self._apply(on_start(self.mode, self._light_on()))
         if self.mode in (Mode.NIGHT, Mode.AUTO) and not self._occupied():
             self._schedule_vacancy()
+        if self.blocked and not self._occupied():
+            self._schedule_unblock()
 
     async def async_stop(self) -> None:
         for unsub in [*self._unsubs, *self._vacancy_timers]:
             unsub()
         self._unsubs.clear()
         self._vacancy_timers.clear()
+        if self._member_unsub is not None:
+            self._member_unsub()
+            self._member_unsub = None
+        self._cancel_unblock()
         if self._memory_timer is not None:
             self._memory_timer()
         await self._store.async_save(self._data())
@@ -181,7 +192,7 @@ class RoomLightController:
         return [self.light]
 
     async def async_select_mode(self, mode: Mode) -> None:
-        await self._apply(on_mode_selected(self.mode, mode))
+        await self._apply(on_mode_selected(self.mode, mode, self._occupied()))
 
     @callback
     def async_set_motion_enabled(self, enabled: bool) -> None:
@@ -194,9 +205,12 @@ class RoomLightController:
     async def _on_occupancy(self, event: Event[EventStateChangedData]) -> None:
         if self._occupied():
             self._cancel_vacancy()
+            self._cancel_unblock()  # still (or again) someone there: keep the block
             await self._apply(on_occupied(self.mode, self._env()))
         else:
             self._schedule_vacancy()
+            if self.blocked:
+                self._schedule_unblock()
 
     async def _on_zha_event(self, event: Event) -> None:
         data = event.data
@@ -210,21 +224,35 @@ class RoomLightController:
         old, new = event.data["old_state"], event.data["new_state"]
         if new is None or new.state not in ("on", "off"):
             return
+        if not self._configured_lights and self.lights != self._tracked_members:
+            self._track_members()  # the group got new members
         if old is not None and old.state == new.state:
-            # Attribute change only (brightness, color): may be a new normal state,
-            # or someone dimmed the automatic light, which makes it theirs.
-            if new.state == STATE_ON and self._adjusted_outside(event):
-                await self._apply(on_light_adjusted(self.mode))
-            self._on_member_light(event)
+            # Attribute change only: may be a new normal state. Whether someone
+            # dimmed the automatic light is judged per lamp (_on_member_light).
+            self._remember_later(event)
             return
         if old is None or old.state not in ("on", "off"):
             return  # coming back from unavailable is not a switch
         if self._is_own(event):
             return
-        await self._apply(on_light_external(self.mode, new.state == STATE_ON))
+        await self._apply(
+            on_light_external(self.mode, new.state == STATE_ON, self._occupied())
+        )
+
+    async def _on_member_light(self, event: Event[EventStateChangedData]) -> None:
+        old, new = event.data["old_state"], event.data["new_state"]
+        if (
+            old is not None
+            and new is not None
+            and old.state == new.state == STATE_ON
+            and self._adjusted_outside(event)
+        ):
+            # Someone dimmed the automatic light, which makes it theirs.
+            await self._apply(on_light_adjusted(self.mode))
+        self._remember_later(event)
 
     @callback
-    def _on_member_light(self, event: Event[EventStateChangedData]) -> None:
+    def _remember_later(self, event: Event[EventStateChangedData]) -> None:
         if self._is_own(event) or self.mode is not Mode.MANUAL:
             return
         if dt_util.utcnow().timestamp() - self.mode_since < MEMORY_SETTLE_SECONDS:
@@ -269,6 +297,35 @@ class RoomLightController:
             unsub()
         self._vacancy_timers.clear()
 
+    # ------------------------------------------------------------------ block
+
+    @callback
+    def _schedule_unblock(self) -> None:
+        self._cancel_unblock()
+
+        async def fire(_now: datetime) -> None:
+            self._unblock_timer = None
+            if not self._occupied():
+                self._set_blocked(False)
+
+        self._unblock_timer = async_call_later(self.hass, self.block_delay, fire)
+
+    @callback
+    def _cancel_unblock(self) -> None:
+        if self._unblock_timer is not None:
+            self._unblock_timer()
+            self._unblock_timer = None
+
+    @callback
+    def _set_blocked(self, blocked: bool) -> None:
+        if not blocked:
+            self._cancel_unblock()
+        if blocked == self.blocked:
+            return
+        self.blocked = blocked
+        self._save()
+        self._notify()
+
     # ------------------------------------------------------------------ decisions
 
     async def _apply(self, decision: Decision) -> None:
@@ -289,8 +346,14 @@ class RoomLightController:
             )
             if self.mode in (Mode.NIGHT, Mode.AUTO) and not self._occupied():
                 self._schedule_vacancy()
+            if self.mode is not Mode.OFF:
+                self._set_blocked(False)
             self._save()
             self._notify()
+        if decision.block and self.mode is Mode.OFF and self.block_delay > 0:
+            self._set_blocked(True)
+            if not self._occupied():
+                self._schedule_unblock()
         if decision.action is not None:
             await self._run(decision.action, decision.reason)
 
@@ -334,7 +397,12 @@ class RoomLightController:
         return ctx.id in self._own or (ctx.parent_id is not None and ctx.parent_id in self._own)
 
     def _adjusted_outside(self, event: Event[EventStateChangedData]) -> bool:
-        """A real brightness/colour change by someone else, not a late report of ours."""
+        """A real brightness/colour change by someone else, not a late report of ours.
+
+        Judged per lamp: it must have moved, and it must now be away from the
+        level we set. A lamp that reports its own limit (2237 K for 2000 K) or
+        a rounded value has not been dimmed.
+        """
         if self.mode not in (Mode.NIGHT, Mode.AUTO) or self._is_own(event):
             return False
         if dt_util.utcnow().timestamp() - self._last_own < ADJUST_SETTLE_SECONDS:
@@ -350,8 +418,28 @@ class RoomLightController:
             except (TypeError, ValueError):
                 return False
 
-        return moved("brightness", ADJUST_MIN_BRIGHTNESS) or moved(
-            "color_temp_kelvin", ADJUST_MIN_KELVIN
+        if not (
+            moved("brightness", ADJUST_MIN_BRIGHTNESS)
+            or moved("color_temp_kelvin", ADJUST_MIN_KELVIN)
+        ):
+            return False
+        if self.mode is Mode.NIGHT:
+            brightness = self.night_brightness
+            kelvin = None if self.night_rgb else self.night_kelvin
+        else:
+            brightness, kelvin = self.auto_brightness, self.auto_kelvin
+        return not at_level(
+            dict(new), brightness, kelvin, ADJUST_MIN_BRIGHTNESS, ADJUST_MIN_KELVIN
+        )
+
+    @callback
+    def _track_members(self) -> None:
+        """Listen to the lamps that are switched (re-done when the group changes)."""
+        if self._member_unsub is not None:
+            self._member_unsub()
+        self._tracked_members = list(self.lights)
+        self._member_unsub = async_track_state_change_event(
+            self.hass, self._tracked_members, self._on_member_light
         )
 
     def _occupied(self) -> bool:
@@ -381,12 +469,14 @@ class RoomLightController:
             lux_threshold=self.lux_threshold if self.illuminance else None,
             quiet=bool(self.quiet_entity) and self.hass.states.is_state(self.quiet_entity, STATE_ON),
             motion_enabled=self.motion_enabled,
+            blocked=self.blocked,
         )
 
     def _data(self) -> dict[str, Any]:
         return {
             "mode": self.mode.value,
             "motion_enabled": self.motion_enabled,
+            "blocked": self.blocked,
             "normal": self.normal,
             "last_reason": self.last_reason,
         }

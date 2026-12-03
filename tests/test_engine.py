@@ -101,7 +101,7 @@ def test_kitchen_night_scenario():
     # no-motion timers do not touch manual
     assert on_vacant(mode, Mode.NIGHT) is NOTHING
     d = on_button(mode, env(light_on=True, occupied=False))
-    assert d == Decision(Mode.OFF, Action.TURN_OFF, "button")
+    assert d == Decision(Mode.OFF, Action.TURN_OFF, "button", block=True)
 
 
 # --- night entity (quiet hours instead of sunset) -------------------------------
@@ -129,3 +129,36 @@ def test_dimming_automatic_light_makes_it_manual():
     assert on_light_adjusted(Mode.OFF) is NOTHING
     # once manual, the no-motion timers leave it alone
     assert on_vacant(Mode.MANUAL, Mode.AUTO) is NOTHING
+
+
+# --- block after switching off in the room ------------------------------------------
+
+
+def test_button_off_blocks_motion_until_room_was_empty():
+    d = on_button(Mode.MANUAL, env(is_night=False))
+    assert d.mode is Mode.OFF and d.block
+    # still in the room: the night light must not come straight back
+    assert on_occupied(Mode.OFF, env(blocked=True)) is NOTHING
+    # the button still works while blocked
+    assert on_button(Mode.OFF, env(blocked=True)).mode is Mode.MANUAL
+    # once the controller lifted the block, motion works again
+    assert on_occupied(Mode.OFF, env()).mode is Mode.NIGHT
+
+
+def test_button_to_night_or_manual_does_not_block():
+    assert not on_button(Mode.MANUAL, env()).block  # manual → night
+    assert not on_button(Mode.NIGHT, env()).block
+    assert not on_button(Mode.OFF, env()).block
+
+
+def test_switched_off_outside_blocks_only_when_someone_is_in_the_room():
+    assert on_light_external(Mode.MANUAL, False, occupied=True).block
+    # "all off" from the hallway: the next room still gets its night light
+    assert not on_light_external(Mode.MANUAL, False, occupied=False).block
+    assert not on_vacant(Mode.NIGHT, Mode.NIGHT).block
+
+
+def test_selecting_off_in_the_room_blocks():
+    assert on_mode_selected(Mode.MANUAL, Mode.OFF, occupied=True).block
+    assert not on_mode_selected(Mode.MANUAL, Mode.OFF, occupied=False).block
+    assert not on_mode_selected(Mode.OFF, Mode.NIGHT, occupied=True).block

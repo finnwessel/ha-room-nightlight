@@ -15,6 +15,10 @@ Modes::
     night/auto ──dimmed outside────────▶ manual (keeps the new level)
     any ──switched off outside─────────▶ off
 
+Switching off by button (or from outside / the select while someone is in the
+room) blocks motion until the room has been empty for a while, so the night
+light does not come straight back while you are still in the room.
+
 "Night" is the sun below the horizon, or a configured night entity (e.g. a
 quiet-hours switch). "Dark" is the sun below the horizon or the lux sensor
 under its threshold, so with a night entity the evening gets the auto level.
@@ -55,6 +59,7 @@ class Env:
     quiet: bool = False  # e.g. everyone asleep: motion does not switch on
     motion_enabled: bool = True
     sun_down: bool = False
+    blocked: bool = False  # switched off while in the room: wait until it was empty
 
     @property
     def dark(self) -> bool:
@@ -72,6 +77,7 @@ class Decision:
     mode: Mode | None = None
     action: Action | None = None
     reason: str = ""
+    block: bool = False  # block motion until the room has been empty
 
 
 NOTHING = Decision()
@@ -79,7 +85,13 @@ NOTHING = Decision()
 
 def on_occupied(mode: Mode, env: Env) -> Decision:
     """Someone entered the room."""
-    if mode is not Mode.OFF or env.light_on or env.quiet or not env.motion_enabled:
+    if (
+        mode is not Mode.OFF
+        or env.light_on
+        or env.quiet
+        or env.blocked
+        or not env.motion_enabled
+    ):
         return NOTHING
     if env.is_night:
         return Decision(Mode.NIGHT, Action.NIGHT_ON, "motion_at_night")
@@ -102,14 +114,20 @@ def on_button(mode: Mode, env: Env) -> Decision:
     if mode is Mode.MANUAL:
         if env.occupied and env.is_night:
             return Decision(Mode.NIGHT, Action.NIGHT_ON, "button")
-        return Decision(Mode.OFF, Action.TURN_OFF, "button")
+        # The button is in the room: whoever pressed it is still there.
+        return Decision(Mode.OFF, Action.TURN_OFF, "button", block=True)
     return Decision(Mode.MANUAL, Action.RESTORE, "button")
 
 
-def on_light_external(mode: Mode, is_on: bool) -> Decision:
-    """The light was switched by someone else (app, voice, scene, wall switch)."""
+def on_light_external(mode: Mode, is_on: bool, occupied: bool = False) -> Decision:
+    """The light was switched by someone else (app, voice, scene, wall switch).
+
+    Switched off while someone is in the room blocks motion; switched off from
+    elsewhere (e.g. "all off" in the hallway) does not, so the next room still
+    gets its night light.
+    """
     if not is_on and mode is not Mode.OFF:
-        return Decision(Mode.OFF, None, "switched_off_outside")
+        return Decision(Mode.OFF, None, "switched_off_outside", block=occupied)
     if is_on and mode is Mode.OFF:
         return Decision(Mode.MANUAL, None, "switched_on_outside")
     return NOTHING
@@ -122,7 +140,7 @@ def on_light_adjusted(mode: Mode) -> Decision:
     return NOTHING
 
 
-def on_mode_selected(mode: Mode, wanted: Mode) -> Decision:
+def on_mode_selected(mode: Mode, wanted: Mode, occupied: bool = False) -> Decision:
     """The user picked a mode on the select entity."""
     if wanted is mode:
         return NOTHING
@@ -132,7 +150,7 @@ def on_mode_selected(mode: Mode, wanted: Mode) -> Decision:
         Mode.AUTO: Action.AUTO_ON,
         Mode.MANUAL: Action.RESTORE,
     }[wanted]
-    return Decision(wanted, action, "selected")
+    return Decision(wanted, action, "selected", block=wanted is Mode.OFF and occupied)
 
 
 def on_start(mode: Mode, light_on: bool) -> Decision:
