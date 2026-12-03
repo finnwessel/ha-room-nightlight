@@ -17,7 +17,8 @@ Jedes Licht hat einen **Modus**:
 - **Nachtlicht-Farbe** (optional): Das Nachtlicht kommt in dieser Farbe statt mit der Farbtemperatur.
 - **Tasten-Helligkeit** (optional): Schaltet die Taste auf Manuell, kommt das Licht mit dieser festen Helligkeit (z. B. 100 %) statt mit der gemerkten. Farbe und Farbtemperatur bleiben wie gemerkt. App, Sprache und Modus-Auswahl stellen weiter den Normalzustand her.
 - **Von außen geschaltet:** Wird das Licht ausgeschaltet, wechselt der Modus auf Aus. Wird es aus dem Aus eingeschaltet, wechselt er auf Manuell.
-- **Von außen gedimmt:** Wird Helligkeit oder Farbtemperatur im Nachtlicht/Automatik geändert (Dimmschalter, App, Sprache), wechselt der Modus auf Manuell und das Licht bleibt an. Meldungen bis 5 s nach einer eigenen Schaltung zählen nicht.
+- **Von außen gedimmt:** Wird Helligkeit oder Farbtemperatur im Nachtlicht/Automatik geändert (Dimmschalter, App, Sprache), wechselt der Modus auf Manuell und das Licht bleibt an. Geprüft wird je Lampe: Sie muss sich verändert haben und jetzt vom gesetzten Wert abweichen. Meldungen bis 5 s nach einer eigenen Schaltung zählen nicht, und eine Lampe, die ihre eigene Grenze meldet (z. B. 2237 K, wenn 2000 K verlangt waren), gilt nicht als gedimmt.
+- **Sperre nach dem Ausschalten:** Wird das Licht per Taste ausgeschaltet (oder von außen bzw. über die Modus-Auswahl, während jemand im Raum ist), schaltet Bewegung es erst wieder ein, wenn der Raum eine Weile leer war (Standard 2 Min, 0 = keine Sperre). Ausschalten von außen bei leerem Raum (z. B. „Alles aus“ im Flur) sperrt nicht. Die Taste und die Modus-Auswahl funktionieren weiter.
 - **Normalzustand:** Änderungen im Modus Manuell (Helligkeit, Farbtemperatur, RGB, WLED-Effekt) werden pro Lampe gemerkt und beim nächsten Manuell wiederhergestellt. Lampen, die dabei aus waren, bleiben aus.
 - **WLED:** Lampen mit dem Effekt „Solid“ bekommen ihn beim Nachtlicht gesetzt, damit kein Effekt weiterläuft.
 - **Nacht-Schalter** (optional, `input_boolean`/`binary_sensor`/`schedule`): Bestimmt statt des Sonnenuntergangs, wann Nacht ist. Abends vor der Nacht gilt dann Automatik.
@@ -26,7 +27,7 @@ Jedes Licht hat einen **Modus**:
 
 ## Entitäten je Licht
 
-- `select.<name>_mode`: Modus anzeigen und setzen. Attribute: Grund, Lampen, gespeicherter Normalzustand.
+- `select.<name>_mode`: Modus anzeigen und setzen. Attribute: Grund, Sperre, Lampen, gespeicherter Normalzustand.
 - `switch.<name>_motion`: Bewegungssteuerung an oder aus, etwa für Gäste oder eine Party.
 - Event `room_nightlight_mode_changed` mit `from`, `to` und `reason`.
 

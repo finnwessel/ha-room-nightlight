@@ -1,6 +1,7 @@
 """Tests for remembering/restoring the normal light state."""
 
 from custom_components.room_nightlight.memory import (
+    at_level,
     capture,
     level_calls,
     merge,
@@ -91,3 +92,25 @@ def test_level_calls_with_night_color():
         ("turn_on", DESK, {"brightness": 110, "rgb_color": [226, 171, 255]}),
         ("turn_on", WLED, {"brightness": 110, "rgb_color": [226, 171, 255], "effect": "Solid"}),
     ]
+
+
+HUE = {"color_mode": "color_temp", "min_color_temp_kelvin": 2237, "max_color_temp_kelvin": 6535}
+
+
+def test_at_level_accepts_the_lamps_own_limit():
+    # 2000 K asked, the Hue lamp can only go to 2237 K and reports that
+    assert at_level({**HUE, "brightness": 26, "color_temp_kelvin": 2237}, 26, 2000, 3, 100)
+    # small rounding differences are no dimming
+    assert at_level({**HUE, "brightness": 25, "color_temp_kelvin": 2260}, 26, 2300, 3, 100)
+
+
+def test_at_level_detects_real_changes():
+    assert not at_level({**HUE, "brightness": 64, "color_temp_kelvin": 2237}, 26, 2000, 3, 100)
+    assert not at_level({**HUE, "brightness": 26, "color_temp_kelvin": 4000}, 26, 2000, 3, 100)
+
+
+def test_at_level_ignores_kelvin_for_colour_or_other_mode():
+    xy = {"color_mode": "xy", "brightness": 26, "color_temp_kelvin": 6000}
+    assert at_level(xy, 26, 2000, 3, 100)
+    assert at_level({**HUE, "brightness": 26, "color_temp_kelvin": 6000}, 26, None, 3, 100)
+    assert at_level({"brightness": 26}, 26, 2000, 3, 100)

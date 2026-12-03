@@ -23,7 +23,8 @@
           "button_ieee": "Button: ZHA device IEEE (optional)",
           "button_command": "Button command",
           "transition": "Transition",
-          "button_brightness": "Button brightness (optional)"
+          "button_brightness": "Button brightness (optional)",
+          "block_delay": "Blocked after switching off until empty for"
         },
         "data_description": {
           "light": "The light (or group) that is watched and switched off.",
@@ -36,7 +37,8 @@
           "button_ieee": "e.g. 00:17:88:01:0e:d5:1f:ec – the button toggles night light / normal / off.",
           "button_command": "ZHA command of the button, e.g. off_press.",
           "button_brightness": "Fixed brightness when the button switches the light on. Empty = restore the last normal state.",
-          "night_color": "Instead of the color temperature, e.g. a soft red. Empty = color temperature."
+          "night_color": "Instead of the color temperature, e.g. a soft red. Empty = color temperature.",
+          "block_delay": "When the light is switched off by the button (or from outside while someone is in the room), motion only switches it on again after the room has been empty this long. 0 = no block."
         }
       }
     },
@@ -70,7 +72,8 @@
           "button_ieee": "Button: ZHA device IEEE (optional)",
           "button_command": "Button command",
           "transition": "Transition",
-          "button_brightness": "Button brightness (optional)"
+          "button_brightness": "Button brightness (optional)",
+          "block_delay": "Blocked after switching off until empty for"
         },
         "data_description": {
           "light": "The light (or group) that is watched and switched off.",
@@ -83,7 +86,8 @@
           "button_ieee": "e.g. 00:17:88:01:0e:d5:1f:ec – the button toggles night light / normal / off.",
           "button_command": "ZHA command of the button, e.g. off_press.",
           "button_brightness": "Fixed brightness when the button switches the light on. Empty = restore the last normal state.",
-          "night_color": "Instead of the color temperature, e.g. a soft red. Empty = color temperature."
+          "night_color": "Instead of the color temperature, e.g. a soft red. Empty = color temperature.",
+          "block_delay": "When the light is switched off by the button (or from outside while someone is in the room), motion only switches it on again after the room has been empty this long. 0 = no block."
         }
       }
     },
@@ -116,6 +120,9 @@
               "restart": "Restart",
               "adjusted_outside": "Dimmed outside"
             }
+          },
+          "blocked": {
+            "name": "Blocked until room empty"
           }
         }
       }

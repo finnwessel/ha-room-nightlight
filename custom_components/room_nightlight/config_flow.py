@@ -16,6 +16,7 @@ from .const import (
     CONF_AUTO_BRIGHTNESS,
     CONF_AUTO_KELVIN,
     CONF_AUTO_OFF_DELAY,
+    CONF_BLOCK_DELAY,
     CONF_BUTTON_BRIGHTNESS,
     CONF_BUTTON_COMMAND,
     CONF_BUTTON_IEEE,
@@ -95,6 +96,7 @@ def _schema(defaults: dict[str, Any], with_name: bool) -> vol.Schema:
         opt(CONF_BUTTON_IEEE): str,
         req(CONF_BUTTON_COMMAND): str,
         opt(CONF_BUTTON_BRIGHTNESS): _number(1, 100, 1, "%"),
+        req(CONF_BLOCK_DELAY): _number(0, 60, 0.5, "min"),
         req(CONF_TRANSITION): _number(0, 10, 0.5, "s"),
     }
     return vol.Schema(fields)

@@ -212,3 +212,75 @@ async def test_evening_in_the_hallway(hass: HomeAssistant, freezer: FrozenDateTi
     hass.states.async_set(MOTION, "on", {"device_class": "occupancy"})
     await hass.async_block_till_done()
     assert hass.states.get(mode).state == "off"
+
+
+async def test_office_late_report_and_block(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """A lamp reporting its own limit stays night; button off blocks until empty."""
+    group, desk, enclosure = "light.ambilight_office", "light.desk", "light.enclosure"
+    hue = {"color_mode": "color_temp", "min_color_temp_kelvin": 2237, "max_color_temp_kelvin": 6535}
+    hass.states.async_set(group, "off", {"entity_id": [desk, enclosure]})
+    hass.states.async_set(desk, "off", {})
+    hass.states.async_set(enclosure, "off", {})
+    hass.states.async_set(MOTION, "off", {"device_class": "motion"})
+    hass.states.async_set("sun.sun", "below_horizon")
+    async_mock_service(hass, "light", "turn_on")
+    turn_off = async_mock_service(hass, "light", "turn_off")
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Office",
+        data={CONF_NAME: "Office"},
+        options={CONF_LIGHT: group, CONF_OCCUPANCY: [MOTION], CONF_BUTTON_IEEE: IEEE},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    mode = _mode_entity(hass, entry)
+
+    hass.states.async_set(MOTION, "on", {"device_class": "motion"})
+    await hass.async_block_till_done()
+    assert hass.states.get(mode).state == "night"
+    hass.states.async_set(enclosure, "on", {**hue, "brightness": 26, "color_temp_kelvin": 2000})
+    hass.states.async_set(group, "on", {"entity_id": [desk, enclosure]})
+    await hass.async_block_till_done()
+
+    # A minute later the lamp reports what it really does: 2237 K. Not a dimming.
+    freezer.tick(timedelta(seconds=55))
+    hass.states.async_set(enclosure, "on", {**hue, "brightness": 26, "color_temp_kelvin": 2237})
+    await hass.async_block_till_done()
+    assert hass.states.get(mode).state == "night"
+
+    # Dimmed up on the switch → manual
+    hass.states.async_set(enclosure, "on", {**hue, "brightness": 90, "color_temp_kelvin": 2237})
+    await hass.async_block_till_done()
+    assert hass.states.get(mode).state == "manual"
+
+    # Button in manual → off. (With the sensor on it would go to night light, so
+    # this is the moment the motion sensor has just dropped, as PIRs do.)
+    hass.states.async_set(MOTION, "off", {"device_class": "motion"})
+    await hass.async_block_till_done()
+    hass.bus.async_fire("zha_event", {"device_ieee": IEEE, "command": "off_press"})
+    await hass.async_block_till_done()
+    assert hass.states.get(mode).state == "off"
+    assert turn_off
+    assert hass.states.get(mode).attributes["blocked"] is True
+    hass.states.async_set(group, "off", {"entity_id": [desk, enclosure]})
+    await hass.async_block_till_done()
+
+    # Still in the room a few seconds later: motion does not bring it back
+    freezer.tick(timedelta(seconds=5))
+    hass.states.async_set(MOTION, "on", {"device_class": "motion"})
+    await hass.async_block_till_done()
+    assert hass.states.get(mode).state == "off"
+
+    # Room empty for the block delay (2 min) → motion works again
+    hass.states.async_set(MOTION, "off", {"device_class": "motion"})
+    await hass.async_block_till_done()
+    freezer.tick(timedelta(minutes=2, seconds=1))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert hass.states.get(mode).attributes["blocked"] is False
+    hass.states.async_set(MOTION, "on", {"device_class": "motion"})
+    await hass.async_block_till_done()
+    assert hass.states.get(mode).state == "night"

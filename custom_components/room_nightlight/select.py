@@ -36,6 +36,7 @@ class ModeSelect(RoomLightEntity, SelectEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         return {
             "reason": self.controller.last_reason or None,
+            "blocked": self.controller.blocked,
             "lights": self.controller.lights,
             "normal_state": self.controller.normal,
         }
