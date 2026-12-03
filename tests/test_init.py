@@ -284,3 +284,19 @@ async def test_office_late_report_and_block(
     hass.states.async_set(MOTION, "on", {"device_class": "motion"})
     await hass.async_block_till_done()
     assert hass.states.get(mode).state == "night"
+
+
+async def test_waits_for_light_after_restart(hass: HomeAssistant) -> None:
+    """A group that is still unavailable at start is judged once it is back."""
+    _states(hass)
+    hass.states.async_set(LIGHT, "unavailable", {})
+    async_mock_service(hass, "light", "turn_on")
+    entry = await _setup(hass)
+    mode = _mode_entity(hass, entry)
+    assert hass.states.get(mode).state == "off"
+
+    # The group comes back on: its first real state decides, as at start
+    hass.states.async_set(LIGHT, "on", {"brightness": 26})
+    await hass.async_block_till_done()
+    assert hass.states.get(mode).state == "manual"
+    assert hass.states.get(mode).attributes["reason"] == "restart"
